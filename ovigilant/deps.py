@@ -48,6 +48,7 @@ try:
     PSUTIL_AVAILABLE = True
 except ImportError:
     PSUTIL_AVAILABLE = False
+    psutil = None
 
 try:
     import requests
