@@ -1,93 +1,75 @@
-# 🦉 OVigilant
+<h1 align="center">🦉 OVigilant</h1>
+
+<p align="center"><b>Host security audit scanner across system, network, ports, users, processes and services</b></p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0c10?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Category-OForensics-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/License-Source_by_2027-red?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Part%20of-OwlSec%20Toolkit-7b5ea7?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Version-1.0-cyan?style=flat-square"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OForensics-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
-> **OVigilant** — Host security audit scanner across system, network, ports, users, processes and services
+<p align="center"><a href="https://owlsec.org"><b>owlsec.org</b></a></p>
 
 ---
 
 > ⚠️ **AUTHORISED USE ONLY** — Use only on systems you own or have explicit written permission to test. Unauthorised use is illegal.
 
----
-
 ## 📌 Overview
 
-
-OVigilant is a continuous host and service monitoring tool that watches for changes in processes, ports, files and system state and raises alerts on anomalies. It takes periodic snapshots, diffs them against a baseline, and reports deviations for defensive awareness. It is intended for authorized endpoint and infrastructure monitoring.
+OVigilant is a system monitoring and security audit tool for Debian Linux. It runs eleven audit modules — system, network, ports, users, processes, services, files, logs, firewall, cron and security — and reports findings by severity. It can run every module or a chosen subset, show quick system and network information, and save results to a file in JSON or another supported format.
 
 ---
 
 ## ✨ Features
 
-
-- Periodic snapshots of processes, listening ports, files and system state
-- Baseline diffing to surface new, removed or changed items
-- Anomaly alerting on unexpected deviations
-- Configurable monitoring interval and watched resources
-- Structured log/export output for review and SIEM ingestion
-- Offline --self-test for safe verification
+- Eleven audit modules: system, network, ports, users, processes, services, files, logs, firewall, cron and security
+- Full scan or a selected subset of modules (--modules)
+- Severity filtering of the findings (--severity)
+- Quick system and network information (sysinfo) and a module list with descriptions (list-modules)
+- Result saving to a chosen path and format (-o, -f) or skipping the save prompt (--no-save)
+- Rich terminal output with a plain --no-color mode, verbose logging and an optional log file
 
 ---
 
 ## ⚙️ Requirements
 
 - **Linux**
-- **No Python installation needed** — runs as a standalone executable
+- **Python 3.8+**; `psutil`, `requests` and `rich` are optional and the tool falls back to plain output without them
 
----
+## 📥 Install
+
+```bash
+git clone https://github.com/owlsecx/OVigilant.git
+cd OVigilant
+pip install .          # installs the `OVigilant` command
+# or run it without installing:
+python3 -m ovigilant
+```
 
 ## 🚀 Usage
 
-
 ```bash
-./OVigilant
-./OVigilant --self-test
-./OVigilant --help
+OVigilant scan
+OVigilant scan -m users ports security --severity high
+OVigilant scan -o report.json -f json
+OVigilant sysinfo
+OVigilant list-modules
+OVigilant --help
+
+# without installing:
+python3 -m ovigilant --help
 ```
 
----
+## 🗂️ Project layout
+
+A Python package (`ovigilant/`): `cli`, `cli_helpers`, `constants`, `deps`, `display`, `engine`, `entry_point`, `enums`, `helpers`, `logger`, `models`, `modules_cron`, `modules_files`, `modules_firewall`, `modules_logs`, `modules_network`, `modules_ports`, `modules_processes`, `modules_security`, `modules_services`, `modules_system`, `modules_users`, `output`, `registry`, `ui`.
 
 ## 📦 Part of OwlSec Toolkit
 
-This tool is part of the **OwlSec** suite — a collection of 275+ security and privacy tools.
-
-🔗 [owlsec.org](https://owlsec.org)
-
----
+275+ original security and privacy tools — [owlsec.org](https://owlsec.org).
 
 ## ©️ License
 
-© 2026 Owlsec LLC. All rights reserved — source will be published by 1 January 2027.
-
-*Tools are distributed as pre-built executables until their source is published, by 1 January 2027 at the latest.*
-
----
-
-## 🔍 Verification & Transparency
-
-This tool is a pre-built executable until its source is published. These files let you see exactly what is inside it,
-without the source:
-
-- [`SBOM.cdx.json`](SBOM.cdx.json) — CycloneDX inventory: SHA-256 of this
-  binary, bundled CPython version, and every bundled library with its exact
-  version and license. Feed it to Grype, Trivy or Dependency-Track to audit
-  our dependencies for CVEs yourself.
-- [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) — the full license text
-  of every third-party component, extracted from this binary.
-
-**No telemetry, no analytics, no licence check-in.** This tool does not phone
-home. Verify that claim yourself:
-
-```bash
-sudo strace -f -e trace=network ./OVigilant --help   # watch every network call
-firejail --net=none ./OVigilant --help               # deny the network entirely
-```
-
-Release signing, GPL compliance and vulnerability reporting:
-[**TRUST.md**](https://github.com/owlsecx/owl-os/blob/main/TRUST.md)
+© 2026 Khaled.s.Haddad / Owlsec LLC — [GNU GPL-3.0](LICENSE).

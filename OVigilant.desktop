@@ -1,0 +1,14 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OVigilant
+GenericName=Host Security Auditor
+Comment=Host security audit scanner across system, network, ports, users, processes and services
+Exec=x-terminal-emulator -e bash -c "sudo /usr/bin/OVigilant; echo; read -n1 -r -p 'Press any key to close...'"
+Icon=/usr/share/icons/Owl.png
+Terminal=false
+Categories=OForensics;
+Keywords=OVigilant;owlsec;audit;host;forensics;;
+StartupNotify=true
