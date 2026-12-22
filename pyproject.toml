@@ -8,7 +8,7 @@ version = "1.0"
 description = "System monitoring and security audit tool for Debian Linux — eleven audit modules (system, network, ports, users, processes, services, files, logs, firewall, cron, security) with severity filtering, quick system information and saved reports"
 readme = "README.md"
 requires-python = ">=3.8"
-license = { text = "GPL-3.0" }
+license = { text = "GPL-3.0-only" }
 authors = [{ name = "khaled.s.haddad" }]
 keywords = ['vigilant', 'security', 'owlsec']
 classifiers = [
