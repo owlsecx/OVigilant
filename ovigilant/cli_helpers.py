@@ -12,13 +12,13 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
 from .deps import PSUTIL_AVAILABLE, Panel, RICH_AVAILABLE, Table, box, logging, platform, sys
-from .constants import AUTHOR, BUILD_DATE, CODENAME, GITHUB, LICENSE, VERSION
+from .constants import AUTHOR, CODENAME, GITHUB, LICENSE, VERSION
 from .display import DisplayEngine
 from .enums import OutputFormat, SeverityLevel
 from .modules_network import NetworkModule
@@ -41,13 +41,13 @@ def print_module_list(display: DisplayEngine):
         "system":    "OS info, memory, disk, CPU, kernel, package updates",
         "network":   "Interfaces, routes, DNS, IP forwarding, ARP table",
         "ports":     "Listening ports and dangerous service exposure",
-        "users":     "UID-0 accounts, empty passwords, sudo config, shells",
+        "users":     "UID-0 accounts, empty passwords, sudo rules, shells",
         "processes": "Top CPU/RAM consumers, zombies, suspicious processes",
         "services":  "Failed and enabled systemd services",
         "files":     "SUID/SGID bits, world-writable files, /tmp executables",
         "logs":      "Auth failures, kernel errors, syslog anomalies",
         "firewall":  "UFW, iptables, nftables configuration",
-        "cron":      "User crontabs, system cron directories",
+        "cron":      "Crontabs of all users, system cron directories",
         "security":  "SELinux/AppArmor, ASLR, SSH config, core dumps, umask",
     }
     if RICH_AVAILABLE and not display.no_color:
@@ -66,7 +66,6 @@ def print_version(display: DisplayEngine):
     info = (
         f"OVigilant v{VERSION} \"{CODENAME}\"\n"
         f"Author   : {AUTHOR}\n"
-        f"Build    : {BUILD_DATE}\n"
         f"License  : {LICENSE}\n"
         f"Homepage : {GITHUB}\n"
         f"Python   : {sys.version.split()[0]}\n"
@@ -88,10 +87,11 @@ def print_help(display: DisplayEngine):
 {C.DIM}Advanced System Monitoring & Security Audit Tool for Debian Linux{C.RESET}
 
 {C.BOLD}USAGE:{C.RESET}
-  ovigilant [OPTIONS] COMMAND [ARGS]
+  OVigilant [OPTIONS] COMMAND [ARGS]
 
 {C.BOLD}COMMANDS:{C.RESET}
   {C.GREEN}scan{C.RESET}           Run security audit modules against the system
+  {C.GREEN}compare{C.RESET}        Differences of two saved JSON reports: compare OLD NEW
   {C.GREEN}sysinfo{C.RESET}        Display quick system & network information
   {C.GREEN}list-modules{C.RESET}   List all available scan modules with descriptions
   {C.GREEN}version{C.RESET}        Show version and dependency information
@@ -101,18 +101,27 @@ def print_help(display: DisplayEngine):
   {C.CYAN}-m, --modules{C.RESET}  MODULE [MODULE ...]
                  One or more modules to run (default: all)
   {C.CYAN}-s, --severity{C.RESET} LEVEL
-                 Filter output to only show this severity level
+                 Show this severity level and higher ones
   {C.CYAN}-o, --output{C.RESET}   PATH
                  Auto-save results to PATH (skips interactive prompt)
   {C.CYAN}-f, --format{C.RESET}   FORMAT
-                 Output format when -o is used (default: json)
+                 Output format when -o is used (default: by the ending of PATH, else json)
   {C.CYAN}    --no-save{C.RESET}  Skip the save-results prompt entirely
+  {C.CYAN}    --baseline{C.RESET} FILE
+                 JSON report of an earlier scan: show what is different now
+  {C.CYAN}    --accept{C.RESET}   FILE
+                 JSON list of findings that are known and accepted
 
 {C.BOLD}GLOBAL FLAGS:{C.RESET}
   {C.CYAN}-v, --verbose{C.RESET}    Enable verbose/debug logging
   {C.CYAN}    --no-color{C.RESET}   Disable colour output (plain text mode)
   {C.CYAN}    --log-file{C.RESET}   FILE   Write log output to FILE
+  {C.CYAN}    --version{C.RESET}    Print the version
+  {C.CYAN}    --self-test{C.RESET}  Try the checks on samples with a known answer
   {C.CYAN}-h, --help{C.RESET}       Show this help screen
+
+{C.BOLD}EXIT CODE:{C.RESET}
+  0 done, 1 a file could not be read or written, 2 wrong option
 
 {C.BOLD}MODULES:{C.RESET}
   {mods}
@@ -126,32 +135,29 @@ def print_help(display: DisplayEngine):
 
 {C.BOLD}EXAMPLES:{C.RESET}
   {C.CYAN}# Full scan, interactive save prompt{C.RESET}
-  sudo ovigilant scan
+  sudo OVigilant scan
 
   {C.CYAN}# Scan network and firewall only{C.RESET}
-  sudo ovigilant scan -m network firewall
+  sudo OVigilant scan -m network firewall
 
   {C.CYAN}# Scan and auto-save as HTML report{C.RESET}
-  sudo ovigilant scan -o /tmp/report.html -f html
+  sudo OVigilant scan -o report.html
 
   {C.CYAN}# Show only HIGH and CRITICAL findings{C.RESET}
-  sudo ovigilant scan -s HIGH
+  sudo OVigilant scan -s HIGH
 
   {C.CYAN}# Quick system information dump{C.RESET}
-  ovigilant sysinfo
+  OVigilant sysinfo
 
   {C.CYAN}# Verbose scan with persistent log{C.RESET}
-  sudo ovigilant -v --log-file /var/log/ovigilant.log scan
+  sudo OVigilant -v --log-file /var/log/ovigilant.log scan
 
   {C.CYAN}# List all modules{C.RESET}
-  ovigilant list-modules
+  OVigilant list-modules
 
 {C.DIM}Tip: Install Rich & psutil for a richer experience:{C.RESET}
   pip install rich psutil
 
 {C.DIM}OVigilant {VERSION} · {GITHUB} · {LICENSE}{C.RESET}
 """
-    if RICH_AVAILABLE and not display.no_color:
-        display.console.print(help_text)
-    else:
-        print(help_text)
+    print(help_text)

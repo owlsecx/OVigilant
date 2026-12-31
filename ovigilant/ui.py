@@ -12,7 +12,7 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
@@ -32,3 +32,12 @@ class C:
     BG_RED  = "\033[41m"
     BG_GREEN= "\033[42m"
     BG_BLUE = "\033[44m"
+
+    @classmethod
+    def disable(cls) -> None:
+        for name in [n for n in vars(cls) if n.isupper()]:
+            setattr(cls, name, "")
+
+def plain(text) -> str:
+    """Text of the system may hold characters that change the terminal."""
+    return "".join(ch if ch.isprintable() or ch in "\n\t" else "?" for ch in str(text))

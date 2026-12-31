@@ -12,7 +12,7 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """

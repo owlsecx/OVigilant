@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ovigilant"
-version = "1.0"
+version = "2.0.0"
 description = "System monitoring and security audit tool for Debian Linux — eleven audit modules (system, network, ports, users, processes, services, files, logs, firewall, cron, security) with severity filtering, quick system information and saved reports"
 readme = "README.md"
 requires-python = ">=3.8"

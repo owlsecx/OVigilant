@@ -12,7 +12,7 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
@@ -37,24 +37,34 @@ class PortsModule(BaseModule):
     }
 
     def run(self) -> List[Finding]:
-        self._check_listening_ports()
+        out, err, rc = run_cmd(["ss", "-H", "-tulnp"])
+        if rc != 0:
+            self._skip("listening ports", err)
+            return self.findings
+        self.judge(out)
         return self.findings
 
-    def _check_listening_ports(self):
-        out, _, _ = run_cmd("ss -tlnp 2>/dev/null || netstat -tlnp 2>/dev/null")
-        if not out:
-            self._add(SeverityLevel.LOW, "Cannot enumerate ports", "ss/netstat unavailable.")
-            return
-        open_ports = []
+    def judge(self, out: str) -> None:
+        """out: lines of ss -tulnp"""
+        ports = set()
         for line in out.splitlines():
-            m = re.search(r":(\d+)\s", line)
-            if m and "LISTEN" in line:
-                open_ports.append((int(m.group(1)), line.strip()))
-        self._add(SeverityLevel.INFO, f"{len(open_ports)} listening port(s)", "")
-        for port, raw in open_ports:
-            if port in self.DANGEROUS_PORTS:
-                svc = self.DANGEROUS_PORTS[port]
-                sev = SeverityLevel.HIGH if port in (23,512,513,514) else SeverityLevel.MEDIUM
-                self._add(sev, f"Exposed: {svc} (:{port})",
-                          f"Port {port} ({svc}) is listening.", evidence=raw,
-                          suggestion=f"Ensure {svc} on :{port} is intentional and firewalled.")
+            parts = line.split()
+            if len(parts) < 5:
+                continue
+            address, _, port = parts[4].rpartition(":")
+            program = re.search(r'\(\("([^"]+)"', line)
+            if port.isdigit():
+                ports.add((int(port), parts[0], address.split("%")[0].strip("[]"), program.group(1) if program else ""))
+        self._add(SeverityLevel.INFO, f"{len(ports)} listening port(s)", "", key="Listening ports", listing=True,
+                  evidence="\n".join(f"{proto} {address}:{port} {program}".rstrip() for port, proto, address, program in sorted(ports)))
+        for port, proto in sorted({(p, proto) for p, proto, _, _ in ports if p in self.DANGEROUS_PORTS}):
+            here = [(a, prog) for p, pr, a, prog in sorted(ports) if (p, pr) == (port, proto)]
+            svc  = self.DANGEROUS_PORTS[port]
+            raw  = "\n".join(f"{proto} {a}:{port} {prog}".rstrip() for a, prog in here)
+            if all(a.startswith("127.") or a == "::1" or a.startswith("::ffff:127.") for a, _ in here):
+                self._add(SeverityLevel.INFO, f"Only for this machine: {svc} ({proto} {port})", "Not reachable from the network.", evidence=raw, key=f"Port {proto} {port}")
+                continue
+            sev = SeverityLevel.HIGH if port in (23, 512, 513, 514) and proto == "tcp" else SeverityLevel.MEDIUM
+            self._add(sev, f"Exposed: {svc} ({proto} {port})",
+                      f"Port {port} ({svc}) accepts connections from the network.", evidence=raw,
+                      suggestion=f"Ensure {svc} on port {port} is intentional and firewalled.", key=f"Port {proto} {port}")

@@ -12,16 +12,18 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
 from .deps import Optional, Panel, Path, RICH_AVAILABLE, Tuple, csv, json, os
-from .constants import CODENAME, GITHUB, VERSION
+from .compare import comparison_lines
+from .constants import AUTHOR, VERSION, WEBSITE
 from .display import DisplayEngine
-from .enums import OutputFormat
+from .enums import LEVELS, OutputFormat
 from .helpers import is_root
+from .htmlkit import html_chip, html_page, html_search, html_table, html_tiles
 from .models import ScanResult
 from .ui import C
 
@@ -54,11 +56,7 @@ class OutputManager:
             print("  4) /var/log/ovigilant/ (system log dir)")
             print("  5) Skip — do not save")
 
-        try:
-            choice = input("\nEnter choice [1-5]: ").strip()
-        except EOFError:
-            print()
-            choice = "5"
+        choice = input("\nEnter choice [1-5]: ").strip()
 
         def pick_format() -> OutputFormat:
             if RICH_AVAILABLE and not self.display.no_color:
@@ -78,29 +76,19 @@ class OutputManager:
                 "3": OutputFormat.CSV,  "4": OutputFormat.XML,
                 "5": OutputFormat.TEXT,
             }
-            try:
-                f = input("Format [1-5, default=1]: ").strip() or "1"
-            except EOFError:
-                print()
-                f = "1"
+            f = input("Format [1-5, default=1]: ").strip() or "1"
             return fmt_map.get(f, OutputFormat.JSON)
 
         def auto_filename(directory: str, fmt: OutputFormat) -> str:
-            os.makedirs(directory, exist_ok=True)
             name = f"ovigilant_{scan_id}.{fmt.value}"
             return os.path.join(directory, name)
 
         if choice == "1":
             fmt  = pick_format()
-            try:
-                path = input(f"Enter full file path (e.g. /home/user/report.{fmt.value}): ").strip()
-            except EOFError:
-                print()
-                path = ""
+            path = os.path.expanduser(input(f"Enter full file path (e.g. /home/user/report.{fmt.value}): ").strip())
             if not path:
                 self.display.warn("No path entered. Results will not be saved.")
                 return None, None
-            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
             return path, fmt
         elif choice == "2":
             fmt  = pick_format()
@@ -119,34 +107,30 @@ class OutputManager:
             self.display.info("Results will not be saved to disk.")
             return None, None
 
-    def save(self, result: ScanResult, path: str, fmt: OutputFormat):
+    def save(self, result: ScanResult, path: str, fmt: OutputFormat) -> bool:
+        """False if it could not be written."""
+        writers = {
+            OutputFormat.JSON: self._save_json,
+            OutputFormat.HTML: self._save_html,
+            OutputFormat.CSV:  self._save_csv,
+            OutputFormat.XML:  self._save_xml,
+            OutputFormat.TEXT: self._save_text,
+        }
         try:
-            {
-                OutputFormat.JSON: self._save_json,
-                OutputFormat.HTML: self._save_html,
-                OutputFormat.CSV:  self._save_csv,
-                OutputFormat.XML:  self._save_xml,
-                OutputFormat.TEXT: self._save_text,
-            }[fmt](result, path)
-            self.display.success(f"Results saved → {path}")
-        except PermissionError:
-            self.display.error(f"Permission denied: {path}")
-        except Exception as e:
-            self.display.error(f"Failed to save results: {e}")
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+            writers[fmt](result, path)
+        except OSError as e:
+            self.display.error(f"Results not saved: {e}")
+            return False
+        self.display.success(f"Results saved → {path}")
+        return True
 
     def _save_json(self, result: ScanResult, path: str):
-        data = {
-            "scan_id":  result.scan_id,  "hostname": result.hostname,
-            "start":    result.start_time,"end":      result.end_time,
-            "duration": result.duration,  "modules":  result.modules,
-            "summary":  result.summary(), "stats":    result.stats,
-            "findings": [f.to_dict() for f in result.findings],
-        }
-        with open(path, "w", encoding="utf-8") as fp:
-            json.dump(data, fp, indent=2, ensure_ascii=False)
+        with open(path, "w", encoding="utf-8", errors="replace") as fp:
+            json.dump(result.to_dict(), fp, indent=2, ensure_ascii=False)
 
     def _save_csv(self, result: ScanResult, path: str):
-        with open(path, "w", newline="", encoding="utf-8") as fp:
+        with open(path, "w", newline="", encoding="utf-8", errors="replace") as fp:
             writer = csv.DictWriter(fp, fieldnames=[
                 "timestamp","module","severity","title","description","evidence","suggestion"
             ])
@@ -161,6 +145,8 @@ class OutputManager:
 
     def _save_xml(self, result: ScanResult, path: str):
         def esc(s):
+            # XML allows no control characters, however they are written
+            s = "".join(c if c in "\t\n" or " " <= c < "\ud800" or c > "\udfff" and c not in "\ufffe\uffff" else "?" for c in s)
             return s.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;").replace('"',"&quot;")
         lines = [
             '<?xml version="1.0" encoding="UTF-8"?>',
@@ -178,13 +164,14 @@ class OutputManager:
                 f'      <timestamp>{esc(f.timestamp)}</timestamp>',
                 "    </finding>",
             ]
-        lines += ["  </findings>", "</scan>"]
-        with open(path, "w", encoding="utf-8") as fp:
+        lines += ["  </findings>"] + [f"  <not_checked>{esc(x)}</not_checked>" for x in result.not_checked]
+        lines += [f'  <accepted reason="{esc(a["reason"])}" severity="{a["severity"]}" module="{a["module"]}">{esc(a["title"])}</accepted>' for a in result.accepted] + ["</scan>"]
+        with open(path, "w", encoding="utf-8", errors="replace") as fp:
             fp.write("\n".join(lines))
 
     def _save_text(self, result: ScanResult, path: str):
         counts = result.summary()
-        with open(path, "w", encoding="utf-8") as fp:
+        with open(path, "w", encoding="utf-8", errors="replace") as fp:
             fp.write(f"OVigilant v{VERSION} — Scan Report\n{'='*72}\n")
             fp.write(f"Scan ID  : {result.scan_id}\n")
             fp.write(f"Host     : {result.hostname}\n")
@@ -193,6 +180,12 @@ class OutputManager:
             fp.write(f"Findings : {len(result.findings)}\n")
             for sev, cnt in counts.items():
                 fp.write(f"  {sev:<12}: {cnt}\n")
+            for line in result.not_checked:
+                fp.write(f"Not checked: {line}\n")
+            for a in result.accepted:
+                fp.write(f"Accepted: [{a['severity']}] {a['title']} ({a['reason']})\n")
+            if result.comparison:
+                fp.write("\nCompared with the scan of " + result.comparison["old"] + "\n" + "\n".join(comparison_lines(result.comparison)) + "\n")
             fp.write("\n" + "─"*72 + "\n\n")
             for i, f in enumerate(result.findings, 1):
                 fp.write(f"[{i}] [{f.severity.value}] {f.title}\n")
@@ -204,72 +197,23 @@ class OutputManager:
                 fp.write("\n")
 
     def _save_html(self, result: ScanResult, path: str):
-        counts  = result.summary()
-        sev_clr = {
-            "INFO":"#17a2b8","LOW":"#28a745",
-            "MEDIUM":"#ffc107","HIGH":"#dc3545","CRITICAL":"#6f42c1",
-        }
-        rows = ""
-        for i, f in enumerate(result.findings, 1):
-            clr   = sev_clr.get(f.severity.value, "#999")
-            rows += (
-                f"<tr><td>{i}</td>"
-                f'<td><span class="badge" style="background:{clr}">{f.severity.value}</span></td>'
-                f"<td>{f.module}</td>"
-                f"<td><strong>{f.title}</strong><br><small>{f.description}</small></td>"
-                f"<td>{f.evidence}</td><td>{f.suggestion}</td>"
-                f"<td><small>{f.timestamp[:19]}</small></td></tr>"
-            )
-        stat_cards = "".join(
-            f'<div class="stat-card" style="border-left:4px solid {sev_clr.get(sev,"#999")}">'
-            f'<div class="stat-num" style="color:{sev_clr.get(sev,"#999")}">{cnt}</div>'
-            f'<div class="stat-lbl">{sev}</div></div>'
-            for sev, cnt in counts.items()
-        )
-        html = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>OVigilant Report — {result.scan_id}</title>
-<style>
-  :root{{--bg:#0d1117;--surface:#161b22;--border:#30363d;--text:#e6edf3;--dim:#8b949e}}
-  *{{box-sizing:border-box;margin:0;padding:0}}
-  body{{font-family:'Segoe UI',system-ui,sans-serif;background:var(--bg);color:var(--text);padding:2rem}}
-  h1{{font-size:1.8rem;color:#58a6ff;margin-bottom:.25rem}}
-  h2{{font-size:1.1rem;color:var(--dim);margin-bottom:1.5rem;font-weight:400}}
-  .meta{{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:2rem}}
-  .meta-item{{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:.6rem 1.2rem}}
-  .meta-item span{{display:block;font-size:.75rem;color:var(--dim)}}
-  .stats{{display:flex;flex-wrap:wrap;gap:1rem;margin-bottom:2rem}}
-  .stat-card{{background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:1rem 1.4rem;min-width:110px}}
-  .stat-num{{font-size:2rem;font-weight:700}}
-  .stat-lbl{{font-size:.8rem;color:var(--dim);text-transform:uppercase;letter-spacing:.05em}}
-  table{{width:100%;border-collapse:collapse;background:var(--surface);border-radius:10px;overflow:hidden}}
-  th{{background:#21262d;padding:.7rem 1rem;text-align:left;font-size:.85rem;color:var(--dim);text-transform:uppercase}}
-  td{{padding:.7rem 1rem;border-top:1px solid var(--border);font-size:.9rem;vertical-align:top}}
-  tr:hover td{{background:#1c2128}}
-  .badge{{display:inline-block;padding:.2rem .6rem;border-radius:4px;font-size:.75rem;font-weight:700;color:#fff}}
-  footer{{margin-top:2rem;color:var(--dim);font-size:.8rem;text-align:center}}
-</style>
-</head>
-<body>
-<h1>🛡 OVigilant Security Report</h1>
-<h2>v{VERSION} "{CODENAME}" — {result.hostname} — {result.start_time[:10]}</h2>
-<div class="meta">
-  <div class="meta-item"><span>Scan ID</span><strong>{result.scan_id}</strong></div>
-  <div class="meta-item"><span>Hostname</span><strong>{result.hostname}</strong></div>
-  <div class="meta-item"><span>Duration</span><strong>{result.duration:.2f}s</strong></div>
-  <div class="meta-item"><span>Modules</span><strong>{', '.join(result.modules)}</strong></div>
-  <div class="meta-item"><span>Total Findings</span><strong>{len(result.findings)}</strong></div>
-</div>
-<div class="stats">{stat_cards}</div>
-<table>
-<thead><tr><th>#</th><th>Severity</th><th>Module</th><th>Finding</th>
-<th>Evidence</th><th>Suggestion</th><th>Time</th></tr></thead>
-<tbody>{rows}</tbody>
-</table>
-<footer>Generated by OVigilant v{VERSION} on {result.end_time[:19]} · {GITHUB}</footer>
-</body></html>"""
-        with open(path, "w", encoding="utf-8") as fp:
-            fp.write(html)
+        """Self-contained page; every text is escaped."""
+        order = {name: n for n, name in enumerate(reversed(LEVELS))}
+        body  = html_tiles([(sev, n, "") for sev, n in reversed(list(result.summary().items()))] + [("Accepted", len(result.accepted), "")])
+        if result.not_checked:
+            body += "<h2>Not checked</h2>" + html_table(["What"], [[x] for x in result.not_checked])
+        if result.comparison:
+            body += f"<h2>Compared with the scan of {html_text(result.comparison['old'][:19])}</h2>" + html_table(["Difference"], [[x] for x in comparison_lines(result.comparison)])
+        body += "<h2>Findings</h2>" + html_search("Filter by module, title or evidence…") + html_table(
+            ["Severity", "Module", "Finding", "Description", "Evidence", "Suggestion"],
+            [[(html_chip(f.severity.value, f.severity.value.lower()), ""), f.module, f.title, f.description, (f"<pre>{html_text(f.evidence)}</pre>" if f.evidence else "", ""), f.suggestion]
+             for f in sorted(result.findings, key=lambda f: order[f.severity.value])], True)
+        if result.accepted:
+            body += "<h2>Accepted</h2>" + html_table(["Severity", "Module", "Finding", "Reason"], [[a["severity"], a["module"], a["title"], a["reason"]] for a in result.accepted])
+        page = html_page("OVigilant", VERSION, f"{AUTHOR} · {WEBSITE}", "System audit",
+                         [("Host", result.hostname), ("Time", result.start_time[:19].replace("T", " ")), ("Duration", f"{result.duration:.1f} s"), ("Modules", ", ".join(result.modules))], body)
+        with open(path, "w", encoding="utf-8", errors="replace") as fp:
+            fp.write(page)
+
+def html_text(text: str) -> str:
+    return text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")

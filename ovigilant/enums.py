@@ -12,7 +12,7 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
@@ -34,16 +34,5 @@ class OutputFormat(Enum):
     HTML = "html"
     XML  = "xml"
 
-class ScanModule(Enum):
-    SYSTEM    = "system"
-    NETWORK   = "network"
-    PORTS     = "ports"
-    USERS     = "users"
-    FILES     = "files"
-    PROCESSES = "processes"
-    SERVICES  = "services"
-    LOGS      = "logs"
-    FIREWALL  = "firewall"
-    CRON      = "cron"
-    SECURITY  = "security"
-    ALL       = "all"
+# lowest to highest
+LEVELS = [s.value for s in SeverityLevel]

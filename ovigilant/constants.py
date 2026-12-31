@@ -12,15 +12,15 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
 # ─── Version & Metadata ──────────────────────────────────────────────────────
-VERSION        = "1.0"
+VERSION        = "2.0.0"
 CODENAME       = "Sentinel"
 AUTHOR         = "khaled.s.haddad"
-BUILD_DATE     = "2026-05-06"
 LICENSE        = "GPL-3.0"
 GITHUB         = "https://github.com/owlsecx/OVigilant"
+WEBSITE        = "owlsec.org"

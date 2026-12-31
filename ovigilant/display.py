@@ -12,16 +12,16 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
-from .deps import Console, List, Panel, RICH_AVAILABLE, Table, Theme, box, contextmanager
+from .deps import Console, List, Panel, RICH_AVAILABLE, Table, Theme, box, contextmanager, escape, os, sys
 from .constants import CODENAME, VERSION
 from .enums import SeverityLevel
 from .models import Finding, ScanResult
-from .ui import C
+from .ui import C, plain
 
 # ─── Display Engine ──────────────────────────────────────────────────────────
 class DisplayEngine:
@@ -29,6 +29,8 @@ class DisplayEngine:
 
     def __init__(self, no_color: bool = False):
         self.no_color = no_color
+        if no_color or os.environ.get("NO_COLOR") or not sys.stdout.isatty():
+            C.disable()
         if RICH_AVAILABLE and not no_color:
             custom_theme = Theme({
                 "info":     "bold cyan",
@@ -39,7 +41,7 @@ class DisplayEngine:
                 "header":   "bold blue",
                 "dim":      "dim white",
             })
-            self.console = Console(theme=custom_theme, highlight=True)
+            self.console = Console(theme=custom_theme, highlight=False)
             self.use_rich = True
         else:
             self.console = None
@@ -56,12 +58,9 @@ class DisplayEngine:
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ╠══════════════════════════════════════════════════════════════════════════════╣
 ║{C.RESET}{C.WHITE}          Advanced System Monitoring & Security Audit Tool                   {C.CYAN}{C.BOLD}║
-║{C.RESET}{C.YELLOW}                  v{VERSION} "{CODENAME}"  ·  Debian Linux OS Suite                   {C.CYAN}{C.BOLD}║
+║{C.RESET}{C.YELLOW}                  v{VERSION} "{CODENAME}"  ·  Debian Linux                          {C.CYAN}{C.BOLD}║
 ╚══════════════════════════════════════════════════════════════════════════════╝{C.RESET}"""
-        if self.use_rich:
-            self.console.print(banner)
-        else:
-            print(banner)
+        print(banner)
 
     def _severity_color(self, sev: SeverityLevel) -> str:
         return {
@@ -89,49 +88,59 @@ class DisplayEngine:
 
     def success(self, msg: str):
         if self.use_rich:
-            self.console.print(f"[success]✔ {msg}[/success]")
+            self.console.print(f"[success]✔ {escape(plain(msg))}[/success]")
         else:
-            print(f"{C.GREEN}✔ {msg}{C.RESET}")
+            print(f"{C.GREEN}✔ {plain(msg)}{C.RESET}")
 
     def info(self, msg: str):
         if self.use_rich:
-            self.console.print(f"[info]ℹ {msg}[/info]")
+            self.console.print(f"[info]ℹ {escape(plain(msg))}[/info]")
         else:
-            print(f"{C.CYAN}ℹ {msg}{C.RESET}")
+            print(f"{C.CYAN}ℹ {plain(msg)}{C.RESET}")
 
     def warn(self, msg: str):
         if self.use_rich:
-            self.console.print(f"[warning]⚠ {msg}[/warning]")
+            self.console.print(f"[warning]⚠ {escape(plain(msg))}[/warning]")
         else:
-            print(f"{C.YELLOW}⚠ {msg}{C.RESET}")
+            print(f"{C.YELLOW}⚠ {plain(msg)}{C.RESET}")
 
     def error(self, msg: str):
         if self.use_rich:
-            self.console.print(f"[error]✘ {msg}[/error]")
+            self.console.print(f"[error]✘ {escape(plain(msg))}[/error]")
         else:
-            print(f"{C.RED}✘ {msg}{C.RESET}")
+            print(f"{C.RED}✘ {plain(msg)}{C.RESET}")
 
     def finding(self, f: Finding):
-        col = self._severity_color(f.severity)
+        # the screen shows the start of long lists, a saved report all of it
+        lines = plain(f.evidence).splitlines()
+        shown = "\n".join(lines[:12]) + (f"\n… {len(lines) - 12} more line(s) in the saved report" if len(lines) > 12 else "")
         if self.use_rich:
             sty = self._rich_severity_style(f.severity)
-            panel = Panel(
-                f"[dim]{f.description}[/dim]\n\n"
-                + (f"[yellow]Evidence:[/yellow] {f.evidence}\n" if f.evidence else "")
-                + (f"[green]Suggestion:[/green] {f.suggestion}" if f.suggestion else ""),
-                title=f"[{sty}][{f.severity.value}][/{sty}] {f.title}",
+            parts = [f"[dim]{escape(plain(f.description))}[/dim]"] if f.description else []
+            if shown:
+                parts.append(f"[yellow]Evidence:[/yellow] {escape(shown)}")
+            if f.suggestion:
+                parts.append(f"[green]Suggestion:[/green] {escape(plain(f.suggestion))}")
+            self.console.print(Panel(
+                "\n".join(parts),
+                title=f"[{sty}]{f.severity.value}[/{sty}] {escape(plain(f.title))}",
                 subtitle=f"[dim]{f.module} · {f.timestamp[:19]}[/dim]",
                 border_style=sty,
-            )
-            self.console.print(panel)
+            ))
         else:
-            print(f"\n{col}[{f.severity.value}] {f.title}{C.RESET}")
+            print(f"\n{self._severity_color(f.severity)}[{f.severity.value}] {plain(f.title)}{C.RESET}")
             print(f"  {C.DIM}Module: {f.module} | {f.timestamp[:19]}{C.RESET}")
-            print(f"  {f.description}")
-            if f.evidence:
-                print(f"  {C.YELLOW}Evidence:{C.RESET} {f.evidence}")
+            if f.description:
+                print(f"  {plain(f.description)}")
+            if shown:
+                print(f"  {C.YELLOW}Evidence:{C.RESET} " + shown.replace("\n", "\n    "))
             if f.suggestion:
-                print(f"  {C.GREEN}Suggestion:{C.RESET} {f.suggestion}")
+                print(f"  {C.GREEN}Suggestion:{C.RESET} {plain(f.suggestion)}")
+
+    def lines(self, title: str, lines: List[str]):
+        self.section(title)
+        for line in lines:
+            print("  " + plain(line))
 
     def findings_table(self, findings: List[Finding]):
         if not findings:
@@ -155,8 +164,8 @@ class DisplayEngine:
                     str(i),
                     f"[{sty}]{f.severity.value}[/{sty}]",
                     f.module,
-                    f.title,
-                    f.description[:80] + ("…" if len(f.description) > 80 else ""),
+                    escape(plain(f.title)),
+                    escape(plain(f.description)),
                 )
             self.console.print(table)
         else:
@@ -167,7 +176,7 @@ class DisplayEngine:
             for i, f in enumerate(findings, 1):
                 col = self._severity_color(f.severity)
                 desc = f.description[:40] + ("…" if len(f.description) > 40 else "")
-                print(f"{str(i):<{w[0]}} {col}{f.severity.value:<{w[1]}}{C.RESET} {f.module:<{w[2]}} {f.title:<{w[3]}} {desc}")
+                print(f"{str(i):<{w[0]}} {col}{f.severity.value:<{w[1]}}{C.RESET} {f.module:<{w[2]}} {plain(f.title):<{w[3]}} {desc}")
 
     def summary_panel(self, result: ScanResult):
         counts = result.summary()
@@ -176,10 +185,12 @@ class DisplayEngine:
             table.add_column("Metric", style="bold")
             table.add_column("Value",  style="cyan")
             table.add_row("Scan ID",   result.scan_id)
-            table.add_row("Host",      result.hostname)
+            table.add_row("Host",      escape(result.hostname))
             table.add_row("Duration",  f"{result.duration:.2f}s")
             table.add_row("Modules",   ", ".join(result.modules))
             table.add_row("Findings",  str(len(result.findings)))
+            table.add_row("Accepted",  str(len(result.accepted)))
+            table.add_row("Not checked", str(len(result.not_checked)))
             for sev, count in counts.items():
                 sty = self._rich_severity_style(SeverityLevel(sev))
                 table.add_row(sev, f"[{sty}]{count}[/{sty}]")
@@ -191,15 +202,17 @@ class DisplayEngine:
             print(f"  Duration : {result.duration:.2f}s")
             print(f"  Modules  : {', '.join(result.modules)}")
             print(f"  Findings : {len(result.findings)}")
+            print(f"  Accepted : {len(result.accepted)}")
+            print(f"  Not checked: {len(result.not_checked)}")
             for sev, count in counts.items():
                 col = self._severity_color(SeverityLevel(sev))
                 print(f"  {col}{sev:<12}{C.RESET}: {count}")
 
     def kv(self, key: str, value: str):
         if self.use_rich:
-            self.console.print(f"  [bold]{key}:[/bold] [cyan]{value}[/cyan]")
+            self.console.print(f"  [bold]{key}:[/bold] [cyan]{escape(plain(value))}[/cyan]")
         else:
-            print(f"  {C.BOLD}{key}:{C.RESET} {C.CYAN}{value}{C.RESET}")
+            print(f"  {C.BOLD}{key}:{C.RESET} {C.CYAN}{plain(value)}{C.RESET}")
 
     def spinner(self, text: str):
         if self.use_rich:

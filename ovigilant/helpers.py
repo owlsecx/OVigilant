@@ -12,26 +12,43 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
 
-from .deps import Tuple, datetime, hashlib, os, socket, subprocess
+from .deps import Dict, List, Optional, Tuple, datetime, hashlib, os, socket, subprocess, sys
 
 # ─── Helper Utilities ────────────────────────────────────────────────────────
-def run_cmd(cmd: str, timeout: int = 30) -> Tuple[str, str, int]:
-    try:
-        proc = subprocess.run(
-            cmd, shell=True, capture_output=True, text=True, timeout=timeout
-        )
-        return proc.stdout.strip(), proc.stderr.strip(), proc.returncode
-    except subprocess.TimeoutExpired:
-        return "", "Command timed out", -1
-    except Exception as e:
-        return "", str(e), -1
+def _environment() -> Dict[str, str]:
+    """English messages, and not the library path of a packaged program."""
+    env = {**os.environ, "LC_ALL": "C", "PATH": os.environ.get("PATH", "") + ":/usr/sbin:/sbin"}
+    if hasattr(sys, "_MEIPASS"):
+        before = env.pop("LD_LIBRARY_PATH_ORIG", None)
+        env.pop("LD_LIBRARY_PATH", None)
+        if before:
+            env["LD_LIBRARY_PATH"] = before
+    return env
 
-def bytes_to_human(n: int) -> str:
+def run_cmd(cmd: List[str], timeout: int = 60) -> Tuple[str, str, int]:
+    """(output, errors, exit code); the code is -1 if it did not run to its end."""
+    try:
+        proc = subprocess.run(cmd, capture_output=True, stdin=subprocess.DEVNULL, timeout=timeout, env=_environment(), text=True, errors="replace")
+        return proc.stdout.rstrip(), proc.stderr.strip(), proc.returncode
+    except subprocess.TimeoutExpired:
+        return "", f"{cmd[0]}: no answer after {timeout} s", -1
+    except OSError as e:
+        return "", f"{cmd[0]}: {e.strerror or e}", -1
+
+def read_text(path: str) -> Optional[str]:
+    """None if it cannot be read."""
+    try:
+        with open(path, encoding="utf-8", errors="replace") as fh:
+            return fh.read()
+    except OSError:
+        return None
+
+def bytes_to_human(n: float) -> str:
     for unit in ("B", "KB", "MB", "GB", "TB"):
         if n < 1024:
             return f"{n:.1f} {unit}"

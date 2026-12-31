@@ -12,7 +12,7 @@
 ║    ╚═════╝   ╚═══╝  ╚═╝ ╚═════╝ ╚═╝╚══════╝╚═╝  ╚═╝╚═╝  ╚═══╝   ╚═╝       ║
 ║                                                                              ║
 ║              Advanced System Monitoring & Security Audit Tool                ║
-║                         Version 1.0  |  Debian Linux                        ║
+║                         Version 2.0.0  |  Debian Linux                      ║
 ║                    Developed for OS Integration Suite                        ║
 ╚══════════════════════════════════════════════════════════════════════════════╝
 """
@@ -23,7 +23,7 @@ from .helpers import run_cmd
 from .models import Finding
 from .modules_system import BaseModule
 
-# ── Services Module ───────────────────────────────────────────────────────────
+# ── Services Module ──
 class ServicesModule(BaseModule):
     NAME = "services"
 
@@ -32,20 +32,20 @@ class ServicesModule(BaseModule):
         return self.findings
 
     def _check_failed_services(self):
-        out, _, rc = run_cmd("systemctl --failed --no-legend 2>/dev/null")
-        if rc != 0: return
+        out, err, rc = run_cmd(["systemctl", "list-units", "--failed", "--no-legend", "--plain", "--no-pager"])
+        if rc != 0:
+            self._skip("services", err.splitlines()[0] if err else "systemctl failed"); return
         failed = [l.split()[0] for l in out.splitlines() if l.strip()]
         if failed:
-            self._add(SeverityLevel.HIGH, f"{len(failed)} failed systemd service(s)", "",
-                      evidence="\n".join(failed),
-                      suggestion="Inspect: journalctl -xe -u <service>")
+            self._add(SeverityLevel.HIGH, f"{len(failed)} failed systemd unit(s)", "",
+                      evidence="\n".join(failed), listing=True,
+                      suggestion="Inspect: systemctl status <unit>", key="Failed units")
         else:
-            self._add(SeverityLevel.INFO, "All services running", "No failed systemd units.")
+            self._add(SeverityLevel.INFO, "No failed systemd units", "", key="Failed units")
 
     def _check_enabled_services(self):
-        out, _, _ = run_cmd(
-            "systemctl list-unit-files --state=enabled --no-legend 2>/dev/null | awk '{print $1}'"
-        )
-        if out:
-            self._add(SeverityLevel.INFO, f"{len(out.splitlines())} enabled service(s)",
-                      "Services set to start at boot:", evidence=out[:800])
+        out, _, rc = run_cmd(["systemctl", "list-unit-files", "--state=enabled", "--no-legend", "--no-pager"])
+        names = sorted(l.split()[0] for l in out.splitlines() if l.strip())
+        if rc == 0 and names:
+            self._add(SeverityLevel.INFO, f"{len(names)} enabled unit(s)",
+                      "Set to start at boot:", evidence="\n".join(names), key="Enabled units", listing=True)
